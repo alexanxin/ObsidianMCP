@@ -1,0 +1,19 @@
+{
+    "name": "obsidian-mcp",
+    "version": "1.0.0",
+    "description": "MCP server for Obsidian knowledge base",
+    "type": "module",
+    "main": "index.js",
+    "scripts": {
+        "start": "node index.js",
+        "build": "echo 'No build step required'"
+    },
+    "dependencies": {
+        "@modelcontextprotocol/sdk": "github:modelcontextprotocol/typescript-sdk",
+        "glob": "^10.3.10",
+        "zod": "^3.22.4"
+    },
+    "engines": {
+        "node": ">=18.0.0"
+    }
+}
