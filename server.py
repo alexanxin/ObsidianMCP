@@ -7,7 +7,7 @@ from mcp import types
 import aiofiles
 
 # Obsidian vault path
-VAULT_PATH = "/Users/aleksandar/Dropbox/Personal/obsidian/Dropbox Obsidian Main Vault"
+VAULT_PATH = "/"
 
 class MarkdownResource(types.Resource):
     size: int = -1
