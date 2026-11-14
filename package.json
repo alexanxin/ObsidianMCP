@@ -1,18 +1,26 @@
 {
     "name": "obsidian-mcp",
-    "version": "1.0.0",
-    "description": "MCP server for Obsidian knowledge base",
+    "version": "2.0.0",
+    "description": "Model Context Protocol server for an Obsidian vault: list, search, read and write Markdown notes over stdio",
     "type": "module",
     "main": "index.js",
+    "bin": {
+        "obsidian-mcp": "./index.js"
+    },
+    "files": [
+        "index.js"
+    ],
     "scripts": {
         "start": "node index.js",
-        "build": "echo 'No build step required'"
+        "test": "node test/smoke.mjs"
     },
-    "dependencies": {
-        "@modelcontextprotocol/sdk": "github:modelcontextprotocol/typescript-sdk",
-        "glob": "^10.3.10",
-        "zod": "^3.22.4"
-    },
+    "keywords": [
+        "mcp",
+        "obsidian",
+        "markdown",
+        "notes"
+    ],
+    "license": "MIT",
     "engines": {
         "node": ">=18.0.0"
     }

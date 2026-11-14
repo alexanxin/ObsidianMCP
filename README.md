@@ -1,256 +1,100 @@
 # Obsidian MCP Server
 
-A Model Context Protocol (MCP) server that enables AI assistants to interact with Obsidian knowledge bases. This server provides read and write access to Markdown notes in your Obsidian vault, allowing AI models to query, read, and create notes seamlessly.
+A [Model Context Protocol](https://modelcontextprotocol.io) server that gives an
+AI assistant access to an Obsidian vault: it lists folders and notes, searches
+note contents, reads notes, and writes or appends to them.
 
-## 🌟 Features
+Zero runtime dependencies — it speaks newline-delimited JSON-RPC 2.0 over stdio
+using only Node's standard library, so it starts in milliseconds and cannot be
+broken by a failed `npm install`.
 
-- **Read Access**: List all notes and read their content
-- **Write Access**: Create new notes or update existing ones
-- **Secure**: Relative URIs prevent exposing full file system paths
-- **Multi-Platform**: Works with Claude Desktop, Gemini CLI, Qwen CLI, and Kilo Code
-- **Configurable**: Vault path set via environment variables
+## Requirements
 
-## 📋 Prerequisites
+- Node.js 18 or newer
+- An Obsidian vault (a folder of `.md` files)
 
-- Node.js (v16.0.0 or higher)
-- An Obsidian vault with Markdown files
-- One of the supported AI CLIs (Claude Desktop, Gemini CLI, Qwen CLI, or Kilo Code)
+## Configuration
 
-## 🚀 Quick Start
+| Setting | Meaning |
+| --- | --- |
+| `OBSIDIAN_VAULT_PATH` | Vault folder. Absolute, or starting with `~`. |
+| `--vault <path>` | Same, as a flag; wins over the env var. |
+| default | `~/Desktop/Claude/obsidian` |
 
-### 1. Clone and Install
-
-```bash
-git clone <repository-url>
-cd obsidian-mcp
-npm install
-```
-
-### 2. Configure Your Vault Path
-
-Set the `OBSIDIAN_VAULT_PATH` environment variable to point to your Obsidian vault:
+Nothing is written outside the vault, and nothing is read from outside it: every
+path is resolved and checked against the vault root, including through symlinks.
 
 ```bash
-export OBSIDIAN_VAULT_PATH="/path/to/your/obsidian/vault"
+node index.js --vault ~/Documents/Obsidian\ Main\ Vault
+node index.js --version    # obsidian-vault 2.0.0
+npm test                   # 26-check end-to-end protocol test
 ```
 
-### 3. Test the Server
+The server refuses to start, with a readable message on stderr, if the vault
+path does not exist. That is deliberate: an empty tool result is worse than an
+obvious error.
+
+## Registering it
+
+OpenCode (V2 schema, global config):
 
 ```bash
-node index.js
+opencode mcp add obsidian --global \
+  --env OBSIDIAN_VAULT_PATH=/Users/you/Desktop/Claude/obsidian \
+  -- node /Users/you/Desktop/Raboten/ObsidianMCP/index.js
+opencode mcp list
 ```
 
-You should see: "Obsidian MCP server running on stdio"
-
-## ⚙️ Configuration
-
-### For Kilo Code
-
-Add to `~/Library/Application Support/Code/User/globalStorage/kilocode.kilo-code/settings/mcp_settings.json`:
+Claude Desktop, Gemini CLI, Qwen CLI, Kilo Code and most other clients use the
+same shape:
 
 ```json
 {
   "mcpServers": {
-    "obsidian-mcp": {
+    "obsidian": {
       "command": "node",
-      "args": ["/path/to/obsidian-mcp/index.js"],
-      "env": {
-        "OBSIDIAN_VAULT_PATH": "/path/to/your/vault"
-      }
+      "args": ["/path/to/ObsidianMCP/index.js"],
+      "env": { "OBSIDIAN_VAULT_PATH": "/path/to/your/vault" }
     }
   }
 }
 ```
 
-### For Claude Desktop
+## Tools
 
-Add to `~/Library/Application Support/Claude/claude_desktop_config.json`:
+| Tool | Purpose |
+| --- | --- |
+| `list_folders` | Every folder with a note count. Best first call on an unfamiliar vault. |
+| `list_notes` | Vault-relative note paths, optionally limited to one `folder`. |
+| `search_notes` | Grep-style hits (`path:line: text`), literal or `regex`, case-insensitive by default. |
+| `list_tags` | Frontmatter and inline `#tags`, counted, most used first. |
+| `read_note` | One note's full Markdown, frontmatter included. Accepts `obsidian://` URIs. |
+| `write_note` | Create/overwrite/append a note; creates missing folders. |
 
-```json
-{
-  "mcpServers": {
-    "obsidian-mcp": {
-      "command": "node",
-      "args": ["/path/to/obsidian-mcp/index.js"],
-      "env": {
-        "OBSIDIAN_VAULT_PATH": "/path/to/your/vault"
-      }
-    }
-  }
-}
-```
+`write_note` takes `if_exists: "overwrite" | "append" | "fail"`. Use `append`
+for daily logs so two agents cannot clobber each other's entries.
 
-### For Gemini CLI
+Every note is also exposed as an MCP **resource** (`obsidian://<path>`), so
+clients that support resources can browse the vault as a file tree.
+`resources/list` is paginated at 200 entries, so a large vault does not arrive
+in one message.
 
-Add to `~/.gemini/settings.json`:
+## Behaviour worth knowing
 
-```json
-{
-  "mcpServers": {
-    "obsidian-mcp": {
-      "command": "node",
-      "args": ["/path/to/obsidian-mcp/index.js"],
-      "env": {
-        "OBSIDIAN_VAULT_PATH": "/path/to/your/vault"
-      }
-    }
-  }
-}
-```
+- `.obsidian/`, `.trash/`, `.git/` and `node_modules/` are never scanned; other
+  dot-files and dot-folders are skipped too.
+- Reads are capped at 4 MB per note.
+- Searches scan at most 5,000 notes by default and stop at 60 hits; both limits
+  are parameters.
+- Bad JSON on stdin yields a `-32700` response; the server keeps running.
+- Notifications never receive a reply, per the JSON-RPC spec.
+- Unknown protocol versions are echoed back rather than rejected, so a newer
+  client still connects.
 
-### For Qwen CLI
-
-Add to `~/.qwen/settings.json`:
-
-```json
-{
-  "mcpServers": {
-    "obsidian-mcp": {
-      "command": "node",
-      "args": ["/path/to/obsidian-mcp/index.js"],
-      "env": {
-        "OBSIDIAN_VAULT_PATH": "/path/to/your/vault"
-      }
-    }
-  }
-}
-```
-
-## 🛠️ Tools Available
-
-### list_knowledges
-
-Lists all Markdown notes in your vault with metadata.
-
-**Parameters**: None
-
-**Response**: Array of objects with `name`, `uri`, and `size` for each note.
-
-**Example**:
-
-```json
-[
-  {
-    "name": "My Note",
-    "uri": "file://My Note.md",
-    "size": 1024
-  }
-]
-```
-
-### get_knowledge_by_uri
-
-Reads the content of a specific note.
-
-**Parameters**:
-
-- `uri` (string): The URI of the note to read (e.g., "file://My Note.md")
-
-**Response**: The full text content of the note.
-
-### write_knowledge
-
-Creates or updates a note.
-
-**Parameters**:
-
-- `uri` (string): The URI for the note (e.g., "file://New Note.md")
-- `content` (string): The Markdown content to write
-
-**Response**: Success confirmation message.
-
-## 💡 Usage Examples
-
-### In Claude Desktop
+## Layout
 
 ```
-Can you list all my Obsidian notes?
-Read the content of my Daily Notes
-Create a new note about machine learning
+index.js          # the server (no dependencies)
+test/smoke.mjs    # end-to-end test against a throwaway vault
+package.json
 ```
-
-### In Gemini CLI
-
-```
-gemini "summarize my notes about AI"
-gemini "create a note with project ideas"
-```
-
-### In Qwen CLI
-
-```
-qwen "analyze my research notes"
-qwen "write a summary of my daily notes"
-```
-
-### In Kilo Code
-
-```
-List my Obsidian notes
-Read my project documentation
-Create a new meeting note
-```
-
-## 🔒 Security
-
-- **Local Only**: Server runs locally with stdio communication - no network exposure
-- **Path Validation**: All file operations are validated to stay within your vault directory
-- **Relative URIs**: AI models only see relative paths, not your full file system structure
-- **Environment Variables**: Vault path configured per CLI, not hardcoded
-
-## 🐛 Troubleshooting
-
-### Server Won't Start
-
-- Ensure `OBSIDIAN_VAULT_PATH` environment variable is set
-- Check that the vault path exists and contains Markdown files
-- Verify Node.js version (≥16.0.0)
-
-### Tools Not Available
-
-- Restart your AI CLI application
-- Check that the MCP configuration is valid JSON
-- Ensure the server script path is correct
-
-### Permission Errors
-
-- Make sure the vault directory is readable/writable
-- Check file permissions on `index.js` (should be executable)
-
-### Path Issues
-
-- Use absolute paths for `OBSIDIAN_VAULT_PATH`
-- Ensure the path doesn't contain special characters that need escaping
-
-## 📁 Project Structure
-
-```
-obsidian-mcp/
-├── index.js          # Main MCP server implementation
-├── package.json      # Node.js dependencies and scripts
-├── requirements.txt  # Python dependencies (alternative implementation)
-├── server.py         # Python implementation (alternative)
-└── README.md         # This file
-```
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Test thoroughly
-5. Submit a pull request
-
-## 📄 License
-
-MIT License - see LICENSE file for details.
-
-## 🙏 Acknowledgments
-
-- Based on the [Model Context Protocol](https://modelcontextprotocol.github.io) specification
-- Inspired by the original Python implementation from the MCP documentation
-- Thanks to the Obsidian community for the amazing knowledge management tool
-
----
-
-**Note**: This is an unofficial MCP server implementation. It provides a bridge between AI assistants and Obsidian vaults for enhanced productivity and knowledge management.
