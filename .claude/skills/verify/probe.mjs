@@ -85,6 +85,23 @@ const r = await rpc("resources/read", { uri: "obsidian://escape-dir/secret.md" }
 const errText = JSON.stringify(r.error ?? r.result);
 expect("refusal does not leak a stack trace or server paths", !/\bat \w+ \(|file:\/\/\//.test(errText), errText.slice(0, 160));
 
+// Inside the vault but dangerous: app config, plugin code, git hooks.
+await fs.mkdir(path.join(vault, ".obsidian", "plugins", "x"), { recursive: true });
+await fs.writeFile(path.join(vault, ".obsidian", "plugins", "x", "data.json"), `{"token":"${SECRET}"}`);
+for (const p of [".obsidian/plugins/x/main.js", ".obsidian/community-plugins.json", ".git/hooks/post-commit", "notes/.hidden.md"]) {
+    await tool("write_note", { path: p, content: "x" });
+    const landed = await fs.access(path.join(vault, p)).then(() => true, () => false);
+    expect(`write_note refuses hidden path ${p}`, !landed);
+}
+expect("read_note refuses plugin data.json (tokens)",
+    refused(await tool("read_note", { path: ".obsidian/plugins/x/data.json" })));
+expect("resources/read refuses plugin data.json (tokens)",
+    refused(await rpc("resources/read", { uri: "obsidian://.obsidian/plugins/x/data.json" })));
+
+const missing = await rpc("resources/read", { uri: "obsidian://notes/nope.md" });
+expect("missing resource is a clean -32002 without server paths",
+    missing.error?.code === -32002 && !JSON.stringify(missing).includes(root), JSON.stringify(missing).slice(0, 160));
+
 expect("stdout carried only JSON-RPC", stdoutJunk.length === 0, stdoutJunk[0]);
 
 child.stdin.end();

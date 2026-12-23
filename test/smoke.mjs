@@ -114,9 +114,14 @@ try {
         assert.equal(response.result.serverInfo.name, "obsidian-vault");
     });
 
-    await check("initialize echoes an unknown protocol version instead of failing", async () => {
+    await check("initialize answers an unknown protocol version with the latest supported one", async () => {
         const response = await request("initialize", { protocolVersion: "2027-01-01" });
-        assert.equal(response.result.protocolVersion, "2027-01-01");
+        assert.equal(response.result.protocolVersion, "2025-06-18");
+    });
+
+    await check("initialize keeps an older supported protocol version", async () => {
+        const response = await request("initialize", { protocolVersion: "2024-11-05" });
+        assert.equal(response.result.protocolVersion, "2024-11-05");
     });
 
     await check("notifications/initialized never gets a response", async () => {

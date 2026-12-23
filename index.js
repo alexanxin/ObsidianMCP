@@ -166,6 +166,12 @@ function resolveNotePath(input) {
     if (relative.startsWith("..") || path.isAbsolute(relative)) {
         throw new ToolError(`Path escapes the vault: ${input}`);
     }
+    // Dot-folders hold app config, plugin code and secrets (.obsidian/plugins,
+    // .git/hooks, plugin data.json tokens). Writing there can run code on the
+    // user's machine; reading can leak tokens. Listings already hide them.
+    if (toPosix(relative).split("/").some((segment) => segment.startsWith("."))) {
+        throw new ToolError(`Hidden files and folders are off limits: ${input}`);
+    }
 
     return { absolute, relative: toPosix(relative) };
 }
@@ -583,9 +589,21 @@ async function readResource({ uri } = {}) {
     if (typeof uri !== "string" || uri === "") {
         throw new ProtocolError(-32602, "uri is required");
     }
-    const { absolute, relative } = resolveNotePath(uri);
-    await assertNoSymlinkEscape(absolute);
-    const text = await readNoteFile(absolute);
+    let text, relative;
+    try {
+        let absolute;
+        ({ absolute, relative } = resolveNotePath(uri));
+        await assertNoSymlinkEscape(absolute);
+        text = await readNoteFile(absolute);
+    } catch (error) {
+        // A refusal or a missing note is the caller's problem, not a crash:
+        // answer with a plain protocol error, never a stack trace.
+        if (error instanceof ToolError) throw new ProtocolError(-32602, error.message);
+        if (error?.code === "ENOENT" || error?.code === "ENOTDIR") {
+            throw new ProtocolError(-32002, `Resource not found: ${uri}`);
+        }
+        throw error;
+    }
     return {
         contents: [{ uri: `obsidian://${encodeURI(relative)}`, mimeType: "text/markdown", text }],
     };
@@ -614,9 +632,9 @@ async function callTool({ name, arguments: args } = {}) {
 
 function negotiateProtocolVersion(requested) {
     if (typeof requested === "string" && KNOWN_PROTOCOL_VERSIONS.has(requested)) return requested;
-    // Echo unrecognised versions rather than refusing the connection: clients
-    // downgrade cleanly, and a hard failure here hides the server entirely.
-    if (typeof requested === "string" && /^\d{4}-\d{2}-\d{2}$/.test(requested)) return requested;
+    // Spec (lifecycle, version negotiation): for a version we do not implement,
+    // answer with the latest one we do. Never echo it: that claims support we
+    // lack. The client then decides whether to continue or disconnect.
     return DEFAULT_PROTOCOL_VERSION;
 }
 
@@ -681,7 +699,10 @@ async function dispatch(message) {
         if (error instanceof ProtocolError) {
             return errorResponse(id, error.code, error.message);
         }
-        return errorResponse(id, -32603, error.message ?? "Internal error", error.stack);
+        // Real crashes: details to stderr for the operator, nothing internal
+        // (stack, absolute paths in fs messages) to the client.
+        log(`internal error on ${method}: ${error?.stack ?? error}`);
+        return errorResponse(id, -32603, "Internal error");
     }
 }
 

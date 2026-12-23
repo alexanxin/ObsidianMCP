@@ -47,6 +47,28 @@ printf '%s\n' \
 Read the actual responses. Look at the edge cases too: empty vault, missing
 argument, unicode and spaces in names, a large note.
 
+### 3b. Through a real client
+
+Hand-written JSON-RPC only proves the protocol as we understand it. The
+official MCP Inspector CLI uses the official SDK, so it catches what we
+misread in the spec (it is also how we know version negotiation works with
+newer clients):
+
+```bash
+npx -y @modelcontextprotocol/inspector --cli node index.js --vault "$V" --method tools/list
+npx -y @modelcontextprotocol/inspector --cli node index.js --vault "$V" \
+  --method tools/call --tool-name search_notes --tool-arg query=hi
+npx -y @modelcontextprotocol/inspector --cli node index.js --vault "$V" \
+  --method resources/read --uri "obsidian://notes/a.md"
+```
+
+It is a dev-time check, fetched by npx; it never becomes a dependency.
+
+Before changing anything protocol-level (versions, error codes, new
+methods), read the spec for the exact revision first. Context7 serves each
+revision (e.g. `/websites/modelcontextprotocol_io_specification_2025-06-18`).
+The rules for this project are in `docs/SECURITY.md` and `docs/DESIGN.md`.
+
 ## 4. Close the loop
 
 - A bug found in step 2 or 3 gets a regression check in `test/smoke.mjs`
