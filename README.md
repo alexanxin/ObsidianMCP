@@ -23,6 +23,8 @@ broken by a failed `npm install`.
 
 Nothing is written outside the vault, and nothing is read from outside it: every
 path is resolved and checked against the vault root, including through symlinks.
+Hidden files and folders (`.obsidian`, `.git`, `.trash`) are off limits too:
+they hold plugin code and tokens. See `docs/SECURITY.md` for the threat model.
 
 ```bash
 node index.js --vault ~/Documents/Obsidian\ Main\ Vault
